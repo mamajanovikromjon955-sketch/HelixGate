@@ -1,0 +1,72 @@
+name: Build HelixGate Android APK & AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack HelixGate repository archive
+        run: |
+          if [ -f "HELIXGATE_TAYYOR_GITHUB_REPO.zip" ]; then
+            unzip -o HELIXGATE_TAYYOR_GITHUB_REPO.zip -x ".github/*"
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Generate Android project & sync www
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply HelixGate Android App Icons & Splash Screen
+        run: |
+          cp -rf android_icons/res/* android/app/src/main/res/
+          if [ -f "resources/splash.png" ]; then
+            mkdir -p android/app/src/main/res/drawable
+            cp -f resources/splash.png android/app/src/main/res/drawable/splash.png
+          fi
+          chmod +x android/gradlew
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Build Release AAB
+        working-directory: android
+        run: ./gradlew bundleRelease
+
+      - name: Upload HelixGate Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HelixGate-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload HelixGate Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: HelixGate-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
