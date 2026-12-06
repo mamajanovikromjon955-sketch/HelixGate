@@ -15,9 +15,8 @@ jobs:
 
       - name: Unpack HelixGate repository archive
         run: |
-          if [ -f "HELIXGATE_TAYYOR_GITHUB_REPO.zip" ]; then
-            unzip -o HELIXGATE_TAYYOR_GITHUB_REPO.zip -x ".github/*"
-          fi
+          ZIPFILE=$(ls -1 *.zip | head -n 1)
+          unzip -o "$ZIPFILE" -x ".github/*"
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -39,6 +38,10 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+
+      - name: Lock Android Landscape Orientation (Albom holat)
+        run: |
+          python3 -c 'import re; p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); s=re.sub(r"android:screenOrientation=\"[^\"]*\"","android:screenOrientation=\"sensorLandscape\"",s) if "screenOrientation" in s else s.replace("<activity","<activity android:screenOrientation=\"sensorLandscape\"",1); open(p,"w").write(s)'
 
       - name: Apply HelixGate Android App Icons & Splash Screen
         run: |
