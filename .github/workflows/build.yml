@@ -1,4 +1,4 @@
-name: Build HelixGate Android APK & AAB
+name: Build Signed HelixGate AAB & APK for Google Play
 
 on:
   push:
@@ -16,7 +16,9 @@ jobs:
       - name: Unpack HelixGate repository archive
         run: |
           ZIPFILE=$(ls -1 *.zip | head -n 1)
-          unzip -o "$ZIPFILE" -x ".github/*"
+          if [ -n "$ZIPFILE" ]; then
+            unzip -o "$ZIPFILE" -x ".github/*"
+          fi
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -39,9 +41,24 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Lock Android Landscape Orientation (Albom holat)
+      - name: Configure AndroidManifest (sensorLandscape) & Release Versioning
         run: |
-          python3 -c 'import re; p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); s=re.sub(r"android:screenOrientation=\"[^\"]*\"","android:screenOrientation=\"sensorLandscape\"",s) if "screenOrientation" in s else s.replace("<activity","<activity android:screenOrientation=\"sensorLandscape\"",1); open(p,"w").write(s)'
+          python3 - << 'PYEOF'
+          import re
+          mpath = "android/app/src/main/AndroidManifest.xml"
+          s = open(mpath, encoding="utf-8").read()
+          if "screenOrientation" in s:
+              s = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', s)
+          else:
+              s = s.replace("<activity", '<activity android:screenOrientation="sensorLandscape"', 1)
+          open(mpath, "w", encoding="utf-8").write(s)
+
+          gpath = "android/app/build.gradle"
+          g = open(gpath, encoding="utf-8").read()
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 2', g)
+          g = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.1"', g)
+          open(gpath, "w", encoding="utf-8").write(g)
+          PYEOF
 
       - name: Apply HelixGate Android App Icons & Splash Screen
         run: |
@@ -52,24 +69,48 @@ jobs:
           fi
           chmod +x android/gradlew
 
-      - name: Build Debug APK
+      - name: Build Release AAB & Release APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew bundleRelease assembleRelease
 
-      - name: Build Release AAB
-        working-directory: android
-        run: ./gradlew bundleRelease
+      - name: Sign Release AAB & APK for Google Play Console
+        run: |
+          AAB_IN="android/app/build/outputs/bundle/release/app-release.aab"
+          APK_IN="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          mkdir -p play_store_release
 
-      - name: Upload HelixGate Debug APK
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore signing/helixgate-upload-key.jks \
+            -storepass "HelixGate2026!" \
+            -keypass "HelixGate2026!" \
+            "$AAB_IN" helixgate
+
+          jarsigner -verify -verbose -certs "$AAB_IN"
+          cp "$AAB_IN" play_store_release/HelixGate-v1.0.1-SIGNED.aab
+
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
+          if [ -f "$APK_IN" ]; then
+            "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" play_store_release/HelixGate-v1.0.1-aligned.apk
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks signing/helixgate-upload-key.jks \
+              --ks-key-alias helixgate \
+              --ks-pass pass:"HelixGate2026!" \
+              --key-pass pass:"HelixGate2026!" \
+              --out play_store_release/HelixGate-v1.0.1-SIGNED.apk \
+              play_store_release/HelixGate-v1.0.1-aligned.apk
+            rm -f play_store_release/HelixGate-v1.0.1-aligned.apk
+          fi
+
+      - name: Upload SIGNED Play Store AAB
         uses: actions/upload-artifact@v4
         with:
-          name: HelixGate-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: HelixGate-PLAY-STORE-SIGNED-AAB
+          path: play_store_release/HelixGate-v1.0.1-SIGNED.aab
           if-no-files-found: error
 
-      - name: Upload HelixGate Release AAB
+      - name: Upload SIGNED Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: HelixGate-release-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
+          name: HelixGate-SIGNED-APK
+          path: play_store_release/HelixGate-v1.0.1-SIGNED.apk
+          if-no-files-found: warn
