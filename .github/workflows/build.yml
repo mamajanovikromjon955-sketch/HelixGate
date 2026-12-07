@@ -41,7 +41,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure AndroidManifest (sensorLandscape) & Release Versioning
+      - name: Configure AndroidManifest (sensorLandscape) & SDK 36 Versioning
         run: |
           python3 - << 'PYEOF'
           import os, re
@@ -57,13 +57,17 @@ jobs:
           if os.path.exists(vpath):
               v = open(vpath, encoding="utf-8").read()
               v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', v)
+              v = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', v)
+              v = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', v)
               open(vpath, "w", encoding="utf-8").write(v)
 
           gpath = "android/app/build.gradle"
           g = open(gpath, encoding="utf-8").read()
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 2', g)
-          g = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.1"', g)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 3', g)
+          g = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.2"', g)
           g = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', g)
+          g = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', g)
+          g = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', g)
           open(gpath, "w", encoding="utf-8").write(g)
           PYEOF
 
@@ -93,31 +97,31 @@ jobs:
             "$AAB_IN" helixgate
 
           jarsigner -verify -verbose -certs "$AAB_IN"
-          cp "$AAB_IN" play_store_release/HelixGate-v1.0.1-SIGNED.aab
+          cp "$AAB_IN" play_store_release/HelixGate-v1.0.2-SIGNED.aab
 
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
           if [ -f "$APK_IN" ]; then
-            "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" play_store_release/HelixGate-v1.0.1-aligned.apk
+            "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" play_store_release/HelixGate-v1.0.2-aligned.apk
             "$BUILD_TOOLS/apksigner" sign \
               --ks signing/helixgate-upload-key.jks \
               --ks-key-alias helixgate \
               --ks-pass pass:"HelixGate2026!" \
               --key-pass pass:"HelixGate2026!" \
-              --out play_store_release/HelixGate-v1.0.1-SIGNED.apk \
-              play_store_release/HelixGate-v1.0.1-aligned.apk
-            rm -f play_store_release/HelixGate-v1.0.1-aligned.apk
+              --out play_store_release/HelixGate-v1.0.2-SIGNED.apk \
+              play_store_release/HelixGate-v1.0.2-aligned.apk
+            rm -f play_store_release/HelixGate-v1.0.2-aligned.apk
           fi
 
       - name: Upload SIGNED Play Store AAB
         uses: actions/upload-artifact@v4
         with:
           name: HelixGate-PLAY-STORE-SIGNED-AAB
-          path: play_store_release/HelixGate-v1.0.1-SIGNED.aab
+          path: play_store_release/HelixGate-v1.0.2-SIGNED.aab
           if-no-files-found: error
 
       - name: Upload SIGNED Release APK
         uses: actions/upload-artifact@v4
         with:
           name: HelixGate-SIGNED-APK
-          path: play_store_release/HelixGate-v1.0.1-SIGNED.apk
+          path: play_store_release/HelixGate-v1.0.2-SIGNED.apk
           if-no-files-found: warn
