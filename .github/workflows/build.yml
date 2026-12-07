@@ -44,7 +44,7 @@ jobs:
       - name: Configure AndroidManifest (sensorLandscape) & Release Versioning
         run: |
           python3 - << 'PYEOF'
-          import re
+          import os, re
           mpath = "android/app/src/main/AndroidManifest.xml"
           s = open(mpath, encoding="utf-8").read()
           if "screenOrientation" in s:
@@ -53,10 +53,17 @@ jobs:
               s = s.replace("<activity", '<activity android:screenOrientation="sensorLandscape"', 1)
           open(mpath, "w", encoding="utf-8").write(s)
 
+          vpath = "android/variables.gradle"
+          if os.path.exists(vpath):
+              v = open(vpath, encoding="utf-8").read()
+              v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', v)
+              open(vpath, "w", encoding="utf-8").write(v)
+
           gpath = "android/app/build.gradle"
           g = open(gpath, encoding="utf-8").read()
           g = re.sub(r'versionCode\s+\d+', 'versionCode 2', g)
           g = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.1"', g)
+          g = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', g)
           open(gpath, "w", encoding="utf-8").write(g)
           PYEOF
 
