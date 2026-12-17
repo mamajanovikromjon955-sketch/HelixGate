@@ -78,6 +78,20 @@ jobs:
           g = re.sub(r'versionCode\s+\d+', 'versionCode ' + os.environ["VERSION_CODE"], g)
           g = re.sub(r'versionName\s+"[^"]*"', 'versionName "' + os.environ["VERSION_NAME"] + '"', g)
           open(gpath, "w", encoding="utf-8").write(g)
+
+          # 3. Google Play talablari: minSdk 24, targetSdk/compileSdk 36
+          vpath = "android/variables.gradle"
+          v = open(vpath, encoding="utf-8").read()
+          v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', v)
+          v = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', v)
+          v = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', v)
+          open(vpath, "w", encoding="utf-8").write(v)
+          print(v)
+          gp = "android/gradle.properties"
+          if os.path.exists(gp):
+              t = open(gp, encoding="utf-8").read()
+              if "suppressUnsupportedCompileSdk" not in t:
+                  open(gp, "a", encoding="utf-8").write("\nandroid.suppressUnsupportedCompileSdk=36\n")
           PYEOF
 
       - name: Apply HelixGate Android App Icons & Splash Screen
