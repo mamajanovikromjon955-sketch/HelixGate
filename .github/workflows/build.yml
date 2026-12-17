@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+env:
+  VERSION_CODE: "3"
+  VERSION_NAME: "1.1.0"
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -15,10 +19,23 @@ jobs:
 
       - name: Unpack HelixGate repository archive
         run: |
-          ZIPFILE=$(ls -1 *.zip | head -n 1)
-          if [ -n "$ZIPFILE" ]; then
-            unzip -o "$ZIPFILE" -x ".github/*"
-          fi
+          # Barcha arxivlar alifbo tartibida ochiladi: avval asosiy arxiv, keyin ZZ_ bilan boshlanuvchi qo'shimcha (yangi o'yinlar)
+          ls -1 *.zip | sort | while IFS= read -r Z; do
+            echo "Unpacking: $Z"
+            unzip -o "$Z" -x ".github/*"
+          done
+          ls www/games || true
+
+      - name: Connect new games (Qon yo'li, DNK tikuvchi, Bog' qo'riqchilari)
+        run: |
+          python3 - << 'PYEOF'
+          p = "www/index.html"
+          s = open(p, encoding="utf-8").read()
+          if "bh_games.js" not in s:
+              s = s.replace("</body>", '  <script src="bh_games.js"></script>\n</body>', 1)
+              open(p, "w", encoding="utf-8").write(s)
+          print("bh_games.js ulangan:", "bh_games.js" in s)
+          PYEOF
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -41,10 +58,11 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure AndroidManifest (sensorLandscape) & SDK 36 Versioning
+      - name: Configure AndroidManifest (sensorLandscape) & Release Versioning
         run: |
           python3 - << 'PYEOF'
-          import os, re
+          import re
+          # 1. Enforce sensorLandscape
           mpath = "android/app/src/main/AndroidManifest.xml"
           s = open(mpath, encoding="utf-8").read()
           if "screenOrientation" in s:
@@ -53,21 +71,12 @@ jobs:
               s = s.replace("<activity", '<activity android:screenOrientation="sensorLandscape"', 1)
           open(mpath, "w", encoding="utf-8").write(s)
 
-          vpath = "android/variables.gradle"
-          if os.path.exists(vpath):
-              v = open(vpath, encoding="utf-8").read()
-              v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', v)
-              v = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', v)
-              v = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', v)
-              open(vpath, "w", encoding="utf-8").write(v)
-
+          # 2. Ensure clean versionCode & versionName in build.gradle
           gpath = "android/app/build.gradle"
           g = open(gpath, encoding="utf-8").read()
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 3', g)
-          g = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.2"', g)
-          g = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', g)
-          g = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', g)
-          g = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', g)
+          import os
+          g = re.sub(r'versionCode\s+\d+', 'versionCode ' + os.environ["VERSION_CODE"], g)
+          g = re.sub(r'versionName\s+"[^"]*"', 'versionName "' + os.environ["VERSION_NAME"] + '"', g)
           open(gpath, "w", encoding="utf-8").write(g)
           PYEOF
 
@@ -90,38 +99,30 @@ jobs:
           APK_IN="android/app/build/outputs/apk/release/app-release-unsigned.apk"
           mkdir -p play_store_release
 
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
-            -keystore signing/helixgate-upload-key.jks \
-            -storepass "HelixGate2026!" \
-            -keypass "HelixGate2026!" \
-            "$AAB_IN" helixgate
+          # Cryptographically sign AAB with SHA256withRSA (Google Play requirement)
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256             -keystore signing/helixgate-upload-key.jks             -storepass "HelixGate2026!"             -keypass "HelixGate2026!"             "$AAB_IN" helixgate
 
           jarsigner -verify -verbose -certs "$AAB_IN"
-          cp "$AAB_IN" play_store_release/HelixGate-v1.0.2-SIGNED.aab
+          cp "$AAB_IN" play_store_release/HelixGate-v${{ env.VERSION_NAME }}-SIGNED.aab
 
+          # Align & sign Release APK for direct phone installation
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
           if [ -f "$APK_IN" ]; then
-            "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" play_store_release/HelixGate-v1.0.2-aligned.apk
-            "$BUILD_TOOLS/apksigner" sign \
-              --ks signing/helixgate-upload-key.jks \
-              --ks-key-alias helixgate \
-              --ks-pass pass:"HelixGate2026!" \
-              --key-pass pass:"HelixGate2026!" \
-              --out play_store_release/HelixGate-v1.0.2-SIGNED.apk \
-              play_store_release/HelixGate-v1.0.2-aligned.apk
-            rm -f play_store_release/HelixGate-v1.0.2-aligned.apk
+            "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" play_store_release/HelixGate-v${{ env.VERSION_NAME }}-aligned.apk
+            "$BUILD_TOOLS/apksigner" sign               --ks signing/helixgate-upload-key.jks               --ks-key-alias helixgate               --ks-pass pass:"HelixGate2026!"               --key-pass pass:"HelixGate2026!"               --out play_store_release/HelixGate-v${{ env.VERSION_NAME }}-SIGNED.apk               play_store_release/HelixGate-v${{ env.VERSION_NAME }}-aligned.apk
+            rm -f play_store_release/HelixGate-v${{ env.VERSION_NAME }}-aligned.apk
           fi
 
-      - name: Upload SIGNED Play Store AAB
+      - name: Upload SIGNED Play Store AAB (Upload this to Google Play Console)
         uses: actions/upload-artifact@v4
         with:
           name: HelixGate-PLAY-STORE-SIGNED-AAB
-          path: play_store_release/HelixGate-v1.0.2-SIGNED.aab
+          path: play_store_release/HelixGate-v${{ env.VERSION_NAME }}-SIGNED.aab
           if-no-files-found: error
 
-      - name: Upload SIGNED Release APK
+      - name: Upload SIGNED Release APK (Install on Phone)
         uses: actions/upload-artifact@v4
         with:
           name: HelixGate-SIGNED-APK
-          path: play_store_release/HelixGate-v1.0.2-SIGNED.apk
+          path: play_store_release/HelixGate-v${{ env.VERSION_NAME }}-SIGNED.apk
           if-no-files-found: warn
