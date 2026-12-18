@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION_CODE: "4"
-  VERSION_NAME: "1.1.0"
+  VERSION_CODE: "5"
+  VERSION_NAME: "1.2.0"
 
 jobs:
   build-android:
@@ -20,13 +20,13 @@ jobs:
       - name: Unpack HelixGate repository archive
         run: |
           # Barcha arxivlar alifbo tartibida ochiladi: avval asosiy arxiv, keyin ZZ_ bilan boshlanuvchi qo'shimcha (yangi o'yinlar)
-          ls -1 *.zip | sort | while IFS= read -r Z; do
+          ls -1 *.zip | LC_ALL=C sort | while IFS= read -r Z; do
             echo "Unpacking: $Z"
             unzip -o "$Z" -x ".github/*"
           done
           ls www/games || true
 
-      - name: Connect new games (Qon yo'li, DNK tikuvchi, Bog' qo'riqchilari)
+      - name: Connect extra games (Xon qizi x2, Qon yo'li, DNK tikuvchi, Bog' qo'riqchilari)
         run: |
           python3 - << 'PYEOF'
           p = "www/index.html"
